@@ -52,7 +52,7 @@ def drive(t):
     I = I0 * np.sin(2 * np.pi * t / PERIOD)
     return {"source": I, "drain": -I}
 
-H5 = f"/tmp/claude-0/ac_{case}_{int(I0)}.h5"
+H5 = f"data/ac_{case}_{int(I0)}.h5"
 if os.path.exists(H5):
     os.remove(H5)
 o3 = tdgl.SolverOptions(solve_time=(N_SKIP + N_AVG) * PERIOD, field_units="mT",
