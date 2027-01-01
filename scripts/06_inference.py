@@ -11,8 +11,13 @@ Free parameters of the fit: h, eta_v, kp. Modes of the relaxation data:
   simple : total rate, read with Eq. (4) at 2.87 GHz (field ignored)
   total  : total rate, read with the full spin model
   lines  : the two NV transitions measured separately, full spin model
-Extra runs: wrong lambda (70 nm true, 50 nm in the fit) and a fit without
-the vortex core. Output: data/inference.json
+The main runs use the image and the relaxation rates only. Extra runs:
+  lines_echo      : echo data added, decaying as in Eq. (5)
+  lines_fast_echo : echo decays 10 times faster (as hopping between pinning
+                    sites can cause) while the fit still assumes Eq. (5)
+  wrong_lambda    : 70 nm true, 50 nm in the fit
+  no_core_fit     : fit without the vortex core
+Output: data/inference.json
 Usage: python scripts/06_inference.py
 """
 import sys, json, time
@@ -136,11 +141,13 @@ def model(theta, tab, mode):
     return bdc, r1, er
 
 
-def run(kp_true, lam_true, lam_fit, ntrial, seed, mode, fit_form=None):
+def run(kp_true, lam_true, lam_fit, ntrial, seed, mode, fit_form=None,
+        echo_factor=1.0):
     rng = np.random.default_rng(seed)
     tab_t, tab_f = tables(lam_true), tables(lam_fit, fit_form)
     th_true = np.array([P.NV_HEIGHT_NM * 1e-9, np.log(P.ETA_V), np.log(kp_true)])
     b0, r0, e0 = model(th_true, tab_t, 'total' if mode == 'simple' else mode)
+    e0 = e0 * (echo_factor or 1.0)
     use_e = (e0 > 1e4) & (e0 < 2e7)
     res = []
     for k in range(ntrial):
@@ -150,6 +157,8 @@ def run(kp_true, lam_true, lam_fit, ntrial, seed, mode, fit_form=None):
         def resid(th):
             b, r, e = model(th, tab_f, mode)
             out = [(b - bd) / 20e-6, (np.log(np.abs(r) + 1e-30) - np.log(np.abs(rd))) / 0.1]
+            if not echo_factor:            # echo data not used
+                return np.concatenate(out)
             if use_e.any():
                 out.append((np.log(e[use_e]) - np.log(ed[use_e])) / 0.1)
             # censored echo points: below the intrinsic floor (not detected)
@@ -178,20 +187,24 @@ def run(kp_true, lam_true, lam_fit, ntrial, seed, mode, fit_form=None):
     iq_true = ph.per_vortex_inverse_Q(wres, P.ETA_V, kp_true, 2 / np.pi, 1, P.CPW_W_UM * 1e-6, P.CPW_Z0)
     q = lambda key: np.percentile([r[key] for r in res], [16, 50, 84]).tolist()
     return dict(mode=mode, kp_true=kp_true, lam_true=lam_true, lam_fit=lam_fit,
-                echo_points_used=int(use_e.sum()), eta_true=P.ETA_V,
+                echo_factor=echo_factor, echo_points_used=int(use_e.sum()) if echo_factor else 0, eta_true=P.ETA_V,
                 invQ_true=iq_true, h=q("h"), eta=q("eta"), kp=q("kp"),
                 invQ=q("invQ"), trials=res)
 
 
 KPS = [1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 3e-4, 1e-3]
-JOBS = [(m, m, kp, 50e-9, None, 20) for m in ("lines", "total", "simple") for kp in KPS]
-JOBS += [("wrong_lambda", "lines", kp, 70e-9, None, 10) for kp in (1e-7, 1e-5, 3e-4)]
-JOBS += [("no_core_fit", "lines", kp, 50e-9, ph.point, 10) for kp in (1e-7, 1e-5, 3e-4)]
+# (name, mode, kp, true lambda, core in the fit, trials, echo factor);
+# echo factor 0: echo data not used, 1: as in Eq. (5), 10: ten times faster
+JOBS = [(m, m, kp, 50e-9, None, 20, 0.0) for m in ("lines", "total", "simple") for kp in KPS]
+JOBS += [("lines_echo", "lines", kp, 50e-9, None, 20, 1.0) for kp in KPS]
+JOBS += [("lines_fast_echo", "lines", kp, 50e-9, None, 20, 10.0) for kp in KPS]
+JOBS += [("wrong_lambda", "lines", kp, 70e-9, None, 10, 0.0) for kp in (1e-7, 1e-5, 3e-4)]
+JOBS += [("no_core_fit", "lines", kp, 50e-9, ph.point, 10, 0.0) for kp in (1e-7, 1e-5, 3e-4)]
 
 
 def job(a):
-    key, mode, kp, lt, form, nt = a
-    r = run(kp, lt, 50e-9, nt, 100 + int(1000 * np.log10(kp) % 977), mode, form)
+    key, mode, kp, lt, form, nt, ef = a
+    r = run(kp, lt, 50e-9, nt, 100 + int(1000 * np.log10(kp) % 977), mode, form, ef)
     return key, r
 
 
