@@ -2,6 +2,11 @@
 
 All notable changes to this code are listed here, newest first.
 
+## Documentation update (January 2027)
+
+- New article title: "Predicting Vortex Loss in Superconducting Films from Magnetic Noise"
+  (README.md and CITATION.cff). Code and numbers are unchanged from v2.1.0.
+
 ## v2.1.0 (1 January 2027)
 
 Code for the revised article. New physics and corrections; numbers changed.

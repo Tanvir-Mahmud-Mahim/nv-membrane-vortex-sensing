@@ -21,7 +21,7 @@ identifiers:
     description: "Simulation database and model outputs (Zenodo, all versions)"
 preferred-citation:
   type: article
-  title: "Magnetic Noise Can Reveal Which Trapped Vortices Cause Loss in Superconducting Qubit Films: A Theoretical Study"
+  title: "Predicting Vortex Loss in Superconducting Films from Magnetic Noise"
   authors:
     - family-names: Mahim
       given-names: Tanvir M.

@@ -4,8 +4,7 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 [![Release](https://img.shields.io/badge/release-v2.1.0-green.svg)](https://github.com/Tanvir-Mahmud-Mahim/nv-membrane-vortex-sensing/releases/latest)
 
-Code for the article **"Magnetic Noise Can Reveal Which Trapped Vortices Cause
-Loss in Superconducting Qubit Films: A Theoretical Study"**
+Code for the article **"Predicting Vortex Loss in Superconducting Films from Magnetic Noise"**
 by Tanvir M. Mahim, M. Mosaddequr Rahman, and A.S.M. Mohsin
 (Department of Electrical and Electronic Engineering, BRAC University).
 
@@ -293,9 +292,7 @@ Please cite the article and the data archive. GitHub also shows a
 **"Cite this repository"** button in the right-hand column, which reads
 `CITATION.cff`.
 
-> T. M. Mahim, M. M. Rahman, and A.S.M. Mohsin, "Magnetic Noise Can
-> Reveal Which Trapped Vortices Cause Loss in Superconducting Qubit Films:
-> A Theoretical Study" (2027).
+> T. M. Mahim, M. M. Rahman, and A.S.M. Mohsin, "Predicting Vortex Loss in Superconducting Films from Magnetic Noise" (2027).
 >
 > Data: T. M. Mahim, M. M. Rahman, and A.S.M. Mohsin, Simulation database and
 > model outputs, Zenodo, https://doi.org/10.5281/zenodo.21498662
