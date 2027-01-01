@@ -36,6 +36,16 @@ Bpar = np.einsum("i,i...->...", n, B)
 out["gperp_max"] = float(gperp.max())
 out["gpar_max"] = float(gpar.max())
 out["Bpar_max_mT"] = float(Bpar.max() * 1e3)
+out["Bz_max_mT"] = float(B[2].max() * 1e3)
+for D_ in (150, 200):
+    Bh, Gh = ph.field_and_gradient_maps(X, Y, h, lam, d, ph.disk_form(D_ / 2 * 1e-9))
+    out[f"hole{D_}_Bz_max_mT"] = float(Bh[2].max() * 1e3)
+    out[f"hole{D_}_Bpar_max_mT"] = float(np.einsum("i,i...->...", n, Bh).max() * 1e3)
+    out[f"hole{D_}_gperp_max"] = float(ph.geometric_factors(Gh, n)[0].max())
+prof = gperp / gperp.max()
+R_ = np.hypot(X, Y)
+out["halo_radius_half_nm"] = float(np.sqrt((prof > 0.5).sum() * (x[1] - x[0])**2 / np.pi) * 1e9)
+out["halo_radius_tenth_nm"] = float(np.sqrt((prof > 0.1).sum() * (x[1] - x[0])**2 / np.pi) * 1e9)
 
 
 def echo_rate(sigB2, tc, gamma=P.GAMMA_E):
@@ -108,24 +118,32 @@ out["kp_equal_fnv"] = wnv * eta
 # temperature dependence follows the Mattis-Bardeen sigma2 (lambda ~ sigma2^-1/2).
 s1m, s2m = ph.mattis_bardeen(T, P.TC_K, P.F_NV_HZ)
 Ts = np.linspace(0.6, 4.2, 37)
-qp, vort, lamTs = [], [], []
+bc2 = lambda t: (1 - t**2) / (1 + t**2)      # two-fluid form of Hc2(T)/Hc2(0)
+qp, vort, vortBS, lamTs = [], [], [], []
 for Tq in Ts:
     s1, s2 = ph.mattis_bardeen(Tq, P.TC_K, P.F_NV_HZ)
     lamT = lam * np.sqrt(s2m / s2)
     sig = s1 * P.SIGMA_N + 1j / (P.MU0 * wnv * lamT**2)
     Szz = ph.sheet_noise_Szz(h, Tq, wnv, sig, d)
     qp.append(ph.nv_T1_from_sheet(Szz, n))
-    # vortex (viscous limit, eta taken T-independent; see text), with the
-    # stray-field geometry recomputed for lambda(T)
-    _, GT = ph.field_and_gradient_maps(X, Y, h, lamT, d)
+    # vortex in the free-motion limit, with lambda(T) and the core size xi(T)
+    # from Hc2(T); first with constant drag, then with the Bardeen-Stephen
+    # drag that follows Hc2(T)
+    b2 = bc2(Tq / P.TC_K)
+    _, GT = ph.field_and_gradient_maps(X, Y, h, lamT, d,
+                                       ph.core_form(lamT, P.XI_0_NM * 1e-9 / np.sqrt(b2)))
     gpT, _ = ph.geometric_factors(GT, n)
     vort.append(3 * P.GAMMA_E**2 / 4 * 4 * P.KB * Tq / (eta * wnv**2) * gpT.max())
+    vortBS.append(vort[-1] / b2)
     lamTs.append(lamT * 1e9)
 out["lambda_T_nm"] = lamTs
 out["T_K"] = Ts.tolist()
 out["qp_invT1"] = qp
 out["vortex_invT1_viscous"] = vort
 i2 = int(np.argmin(abs(Ts - T)))
+out["vortex_invT1_BS_drag"] = vortBS
+out["T_of_vortex_max_BS"] = float(Ts[int(np.argmax(vortBS))])
+out["vortex_invT1_BS_at_Tmeas"] = vortBS[i2]
 out["qp_invT1_at_Tmeas"] = qp[i2]
 out["vortex_invT1_at_Tmeas"] = vort[i2]
 out["T_of_vortex_max"] = float(Ts[int(np.argmax(vort))])
@@ -138,12 +156,14 @@ out["normal_invT1_at_Tmeas"] = ph.nv_T1_from_sheet(Szz_n2, n)
 
 # ---------------- height, lambda and thickness sensitivity ----------------
 sens = {"h_nm": [], "lam_nm": [], "d_nm": []}
-def peak_rate(hh, ll, dd):
-    Bq, Gq = ph.field_and_gradient_maps(X, Y, hh, ll, dd)
+def peak_rate(hh, ll, dd, form=None):
+    Bq, Gq = ph.field_and_gradient_maps(X, Y, hh, ll, dd, form)
     gp, _ = ph.geometric_factors(Gq, n)
     return 3 * P.GAMMA_E**2 / 4 * 4 * kT / (eta * wnv**2) * gp.max()
 for hh in P.NV_HEIGHT_SCAN_NM:
     sens["h_nm"].append([hh, peak_rate(hh * 1e-9, lam, d)])
+sens["h_nm_no_core"] = [[hh, peak_rate(hh * 1e-9, lam, d, ph.point)]
+                        for hh in P.NV_HEIGHT_SCAN_NM]
 for ll in P.LAMBDA_SCAN_NM:
     sens["lam_nm"].append([ll, peak_rate(h, ll * 1e-9, d)])
 for dd in (50.0, 100.0, 150.0, 200.0, 300.0):

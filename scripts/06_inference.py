@@ -1,22 +1,26 @@
 """Synthetic-measurement test: can NV data recover the vortex drag eta_v,
 the pinning stiffness kp and hence the per-vortex resonator loss?
 
-For each true kp we generate noisy synthetic data along a line scan across
-one interstitial vortex (NV height h_true unknown to the fit):
-  DC image  : time-averaged B.n (thermal blur included), sigma = 20 uT/pixel
-  relaxation: excess 1/T1 (thermal average of g_perp), 10 % error/point
+Noisy data along a line across one vortex are generated with the finite core
+and the full NV spin model (zero-field splitting plus the local field):
+  image     : time-averaged B.n (thermal blur included), 20 uT per point
+  relaxation: 31 points, 10 % error, thermal average over the vortex cloud
   echo      : Hahn-echo decay rate at 8 points, 10 % error, used as a value
-              when it lies in the measurable window 1e4-2e7 1/s and as a
-              one-sided bound (censored point) otherwise.
-The fit has three free parameters (h, eta_v, kp); lambda and d are fixed at
-the model values. A second run uses a true lambda of 70 nm to expose the
-systematic error of a wrong lambda. Assumed noise levels are stated in the
-paper. Output: data/inference.json
+              between 1e4 and 2e7 1/s and as a one-sided bound otherwise.
+Free parameters of the fit: h, eta_v, kp. Modes of the relaxation data:
+  simple : total rate, read with Eq. (4) at 2.87 GHz (field ignored)
+  total  : total rate, read with the full spin model
+  lines  : the two NV transitions measured separately, full spin model
+Extra runs: wrong lambda (70 nm true, 50 nm in the fit) and a fit without
+the vortex core. Output: data/inference.json
+Usage: python scripts/06_inference.py
 """
 import sys, json, time
 sys.path.insert(0, ".")
 import numpy as np
 from scipy.optimize import least_squares, brentq
+from functools import lru_cache
+from scipy.ndimage import map_coordinates
 import params as P
 import physics as ph
 
@@ -33,9 +37,42 @@ rr = np.linspace(0, 1.6e-6, 2401)
 H_GRID = np.arange(30e-9, 90.1e-9, 2e-9)
 
 
-def tables(lam):
-    tab = np.array([ph.vortex_radial(rr, hh, lam, d) for hh in H_GRID])
-    return tab  # (nh, 4, nr)
+FR = ph.nv_frame(P.NV_THETA_DEG)
+
+
+@lru_cache(maxsize=None)
+def tables(lam, form=None):
+    tab = np.array([ph.vortex_radial(rr, hh, lam, d, form) for hh in H_GRID])
+    return tab, line_tables(tab)
+
+
+GX = np.arange(-600e-9, 600.1e-9, 5e-9)
+GY = np.arange(0, 600.1e-9, 5e-9)
+
+
+def line_tables(tab):
+    """Strength (kp = 0) and frequency of both NV lines on a grid of height
+    and relative position, from the full spin model (symmetric in y)."""
+    X, Y = np.meshgrid(GX, GY, indexing="ij")
+    out = []
+    for rad in tab:
+        _, _, _, Bv, Gv = fields(rad, X, Y)
+        out.append(ph.nv_line_rates(Bv, Gv, T, 1.0, 0.0, FR))   # eta = 1
+    return np.array(out)                       # (nh, 4, nx, ny)
+
+
+def line_at(lt, h, dx, dy, eta, kp):
+    i = int(np.clip(np.searchsorted(H_GRID, h) - 1, 0, len(H_GRID) - 2))
+    f = (h - H_GRID[i]) / (H_GRID[i + 1] - H_GRID[i])
+    a = (1 - f) * lt[i] + f * lt[i + 1]
+    c = np.array([(dx - GX[0]) / 5e-9, np.abs(dy) / 5e-9])
+    r1, r2, f1, f2 = (map_coordinates(q, c, order=1, mode="nearest") for q in a)
+    far = (np.abs(dx) > 590e-9) | (np.abs(dy) > 590e-9)
+    for r, fr in ((r1, f1), (r2, f2)):
+        w = 2 * np.pi * fr
+        r *= eta * w**2 / (kp**2 + (w * eta) ** 2)     # from eta = 1, kp = 0
+        r[far] = 0
+    return r1, r2
 
 
 def radial_at(tab, h):
@@ -58,7 +95,8 @@ def fields(rad, dx, dy):
     par = np.einsum("i,ij...->j...", n, Gm)
     gpar = (par**2).sum(0)
     gperp = (Gm**2).sum((0, 1)) - gpar
-    return n[0] * Bx + n[1] * By + n[2] * Bz, gperp, gpar
+    return (n[0] * Bx + n[1] * By + n[2] * Bz, gperp, gpar,
+            np.array([Bx, By, Bz]), Gm)
 
 
 def echo_rate(sigB2, tc):
@@ -75,30 +113,34 @@ XT = np.linspace(-300e-9, 300e-9, 31)      # T1 points
 XE = np.array([-40e-9, -15e-9, 0.0, 20e-9, 80e-9, 120e-9, 200e-9, 300e-9])   # echo points
 
 
-def model(theta, tab):
+def model(theta, tab, mode):
+    tab, lt = tab
     h, leta, lkp = theta
     eta, kp = np.exp(leta), np.exp(lkp)
     rad = radial_at(tab, h)
     sig = min(np.sqrt(kT / kp), 250e-9)
     ux = sig * gh_x[:, None]; uy = sig * gh_x[None, :]
     W = gh_w[:, None] * gh_w[None, :]
-    def avg(xs):
-        b, gp, gq = fields(rad, xs[:, None, None] - ux, 0 * xs[:, None, None] - uy)
-        return (b * W).sum((1, 2)), (gp * W).sum((1, 2)), (gq * W).sum((1, 2))
-    bdc, _, _ = avg(XD)
-    _, gpT, _ = avg(XT)
-    r1 = G2 * ph.Sx_harmonic(wnv, T, eta, kp) * gpT
-    _, _, gqE = fields(rad, XE, 0 * XE)
+    def at(xs):
+        return fields(rad, xs[:, None, None] - ux, 0 * xs[:, None, None] - uy)
+    bdc = (at(XD)[0] * W).sum((1, 2))
+    _, gp, _, Bv, Gv = at(XT)
+    if mode == "simple":
+        r1 = G2 * ph.Sx_harmonic(wnv, T, eta, kp) * (gp * W).sum((1, 2))
+    else:
+        a, b_ = line_at(lt, h, np.broadcast_to(XT[:, None, None] - ux, (len(XT), 8, 8)), np.broadcast_to(-uy, (len(XT),) + (8, 8)), eta, kp)
+        a, b_ = (a * W).sum((1, 2)), (b_ * W).sum((1, 2))
+        r1 = np.concatenate([a, b_]) if mode == "lines" else 1.5 * (a + b_)
+    _, _, gqE, _, _ = fields(rad, XE, 0 * XE)
     er = np.array([echo_rate(g * kT / kp, eta / kp) for g in gqE])
     return bdc, r1, er
 
 
-def run(kp_true, lam_true, lam_fit, ntrial, seed):
+def run(kp_true, lam_true, lam_fit, ntrial, seed, mode, fit_form=None):
     rng = np.random.default_rng(seed)
-    tab_t, tab_f = tables(lam_true), (tables(lam_fit) if lam_fit != lam_true else None)
-    tab_f = tab_t if tab_f is None else tab_f
+    tab_t, tab_f = tables(lam_true), tables(lam_fit, fit_form)
     th_true = np.array([P.NV_HEIGHT_NM * 1e-9, np.log(P.ETA_V), np.log(kp_true)])
-    b0, r0, e0 = model(th_true, tab_t)
+    b0, r0, e0 = model(th_true, tab_t, 'total' if mode == 'simple' else mode)
     use_e = (e0 > 1e4) & (e0 < 2e7)
     res = []
     for k in range(ntrial):
@@ -106,7 +148,7 @@ def run(kp_true, lam_true, lam_fit, ntrial, seed):
         rd = r0 * (1 + 0.1 * rng.standard_normal(r0.size))
         ed = e0 * (1 + 0.1 * rng.standard_normal(e0.size))
         def resid(th):
-            b, r, e = model(th, tab_f)
+            b, r, e = model(th, tab_f, mode)
             out = [(b - bd) / 20e-6, (np.log(np.abs(r) + 1e-30) - np.log(np.abs(rd))) / 0.1]
             if use_e.any():
                 out.append((np.log(e[use_e]) - np.log(ed[use_e])) / 0.1)
@@ -135,27 +177,34 @@ def run(kp_true, lam_true, lam_fit, ntrial, seed):
         res.append(dict(h=h, eta=eta, kp=kp, invQ=iq, chi2=2 * best.cost / best.fun.size))
     iq_true = ph.per_vortex_inverse_Q(wres, P.ETA_V, kp_true, 2 / np.pi, 1, P.CPW_W_UM * 1e-6, P.CPW_Z0)
     q = lambda key: np.percentile([r[key] for r in res], [16, 50, 84]).tolist()
-    return dict(kp_true=kp_true, lam_true=lam_true, lam_fit=lam_fit,
+    return dict(mode=mode, kp_true=kp_true, lam_true=lam_true, lam_fit=lam_fit,
                 echo_points_used=int(use_e.sum()), eta_true=P.ETA_V,
                 invQ_true=iq_true, h=q("h"), eta=q("eta"), kp=q("kp"),
                 invQ=q("invQ"), trials=res)
 
 
-t0 = time.time()
 KPS = [1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 3e-4, 1e-3]
-out = {"baseline": [], "wrong_lambda": []}
-for i, kp in enumerate(KPS):
-    r = run(kp, 50e-9, 50e-9, 20, 100 + i)
-    out["baseline"].append(r)
-    print(f"kp={kp:.0e}: kp_fit={r['kp'][1]:.2e} [{r['kp'][0]:.2e},{r['kp'][2]:.2e}] "
-          f"eta_fit/eta={r['eta'][1]/P.ETA_V:.3f} invQ_fit/true={r['invQ'][1]/r['invQ_true']:.3f} "
-          f"h={r['h'][1]*1e9:.1f} nm echo_pts={r['echo_points_used']} ({time.time()-t0:.0f}s)", flush=True)
-for i, kp in enumerate([1e-7, 1e-5, 3e-4]):
-    r = run(kp, 70e-9, 50e-9, 10, 300 + i)
-    out["wrong_lambda"].append(r)
-    print(f"[lam 70 fit 50] kp={kp:.0e}: kp_fit/true={r['kp'][1]/kp:.2f} "
-          f"eta_fit/eta={r['eta'][1]/P.ETA_V:.3f} invQ_fit/true={r['invQ'][1]/r['invQ_true']:.3f} "
-          f"h={r['h'][1]*1e9:.1f} nm", flush=True)
-with open("data/inference.json", "w") as f:
-    json.dump(out, f, indent=1)
-print("DONE")
+JOBS = [(m, m, kp, 50e-9, None, 20) for m in ("lines", "total", "simple") for kp in KPS]
+JOBS += [("wrong_lambda", "lines", kp, 70e-9, None, 10) for kp in (1e-7, 1e-5, 3e-4)]
+JOBS += [("no_core_fit", "lines", kp, 50e-9, ph.point, 10) for kp in (1e-7, 1e-5, 3e-4)]
+
+
+def job(a):
+    key, mode, kp, lt, form, nt = a
+    r = run(kp, lt, 50e-9, nt, 100 + int(1000 * np.log10(kp) % 977), mode, form)
+    return key, r
+
+
+if __name__ == "__main__":
+    t0 = time.time()
+    out = {}
+    for a in JOBS:
+        key, r = job(a)
+        out.setdefault(key, []).append(r)
+        print(f"{key:12s} kp={r['kp_true']:.0e}: kp/true={r['kp'][1]/r['kp_true']:.3f} "
+              f"[{r['kp'][0]/r['kp_true']:.2f},{r['kp'][2]/r['kp_true']:.2f}] "
+              f"eta/true={r['eta'][1]/P.ETA_V:.3f} loss/true={r['invQ'][1]/r['invQ_true']:.3f} "
+              f"[{r['invQ'][0]/r['invQ_true']:.3f},{r['invQ'][2]/r['invQ_true']:.3f}] "
+              f"h={r['h'][1]*1e9:.1f} nm echo={r['echo_points_used']} ({time.time()-t0:.0f}s)", flush=True)
+        json.dump(out, open("data/inference.json", "w"), indent=1)
+    print("DONE")

@@ -178,6 +178,31 @@ def nv_traj(n, steps, dt, eta, kp, kT, X0, rr, Bz_r, Br_r, nx, ny, nz, seed,
     return Bst, np.sqrt(cr**2 + ci**2)
 
 
+@njit(cache=True)
+def nv_echo(n, steps, every, dt, eta, kp, kT, X0, rr, Bz_r, Br_r, nx, ny, nz, seed, gam):
+    """Hahn echo with an ideal pi pulse at half time, for all total times
+    2*m*every*dt. Phase = (integral over first half) - (second half), from the
+    running integral P(t): phase(2s) = 2 P(s) - P(2s)."""
+    np.random.seed(seed)
+    sig = np.sqrt(kT / kp); amp = np.sqrt(2 * kT * dt / eta); a = kp / eta * dt
+    nk = steps // every
+    c = np.zeros(nk // 2); s_ = np.zeros(nk // 2)
+    I = np.zeros(nk + 1)
+    for j in range(n):
+        ux = np.random.randn() * sig; uy = np.random.randn() * sig; p = 0.0
+        for i in range(nk * every):
+            ux += -a * ux + amp * np.random.randn()
+            uy += -a * uy + amp * np.random.randn()
+            bx, by, bz, bp = field_at(X0 - ux, -uy, rr, Bz_r, Br_r, nx, ny, nz)
+            p += gam * bp * dt
+            if (i + 1) % every == 0:
+                I[(i + 1) // every] = p
+        for m in range(nk // 2):
+            f = 2 * I[m + 1] - I[2 * (m + 1)]
+            c[m] += np.cos(f) / n; s_[m] += np.sin(f) / n
+    return np.sqrt(c**2 + s_**2)
+
+
 kT = P.KB * T
 wnv = 2 * np.pi * P.F_NV_HZ
 X0 = 100e-9          # NV lateral offset from the vortex rest position
@@ -238,6 +263,26 @@ for kp in [3e-6, 3e-7, 1e-7]:
           f"  max|sim-kubo|={resC[-1]['max_abs_dev']:.3f} "
           f"({time.time()-t0:.0f} s)", flush=True)
 out["ramsey"] = resC
+
+# D: Hahn echo in the same way, against Eq. (5) of the paper
+resD = []
+for kp in [1e-5, 3e-6, 1e-6, 3e-7]:
+    tc = eta / kp
+    a2 = P.GAMMA_E**2 * g_par_lin * kT / kp * tc**2
+    chi = lambda t: a2 * (t / tc - 3 + 4 * np.exp(-t / 2 / tc) - np.exp(-t / tc))
+    from scipy.optimize import brentq
+    tmax = brentq(lambda t: chi(t) - 4, 1e-4 * tc, 1e9 * tc)
+    dt = min(tc / 20, tmax / 4000)
+    every = max(1, int(tmax / dt / 400)); steps = int(tmax / dt)
+    coh = nv_echo(3000, steps, every, dt, eta, kp, kT, X0, rr, Bz_r, Br_r, *n_nv, 33, P.GAMMA_E)
+    tt = 2 * every * dt * np.arange(1, len(coh) + 1)
+    th = np.exp(-chi(tt))
+    resD.append(dict(kp=kp, tau_c=tc, sigma_x_nm=float(np.sqrt(kT / kp) * 1e9),
+        gamma_sigma_tau=float(np.sqrt(a2)), t=tt.tolist(), coh_sim=coh.tolist(),
+        coh_eq5=th.tolist(), max_abs_dev=float(np.max(np.abs(coh - th)))))
+    print(f"D/kp={kp:.0e}: gamma*sigma*tau_c={np.sqrt(a2):.2f} max|sim-Eq5|="
+          f"{resD[-1]['max_abs_dev']:.3f} ({time.time()-t0:.0f} s)", flush=True)
+out["echo"] = resD
 out["X0_nm"] = X0 * 1e9
 with open("data/langevin_checks.json", "w") as f:
     json.dump(out, f, indent=1)
