@@ -1,4 +1,4 @@
-"""Shared publication figure style (IEEE two-column, colorblind-safe,
+"""Shared publication figure style (colorblind-safe,
 Times New Roman text and math, TrueType fonts embedded in PDF)."""
 import matplotlib
 matplotlib.use("Agg")

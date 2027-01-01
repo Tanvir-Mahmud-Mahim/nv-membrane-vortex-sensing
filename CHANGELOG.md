@@ -2,6 +2,27 @@
 
 All notable changes to this code are listed here, newest first.
 
+## v2.1.0 (1 January 2027)
+
+Code for the revised article. New physics and corrections; numbers changed.
+
+- `physics.py`: the stray field now includes the finite vortex core (Clem
+  model). This lowers the peak sensor rate at 50 nm from 1.4e5 to 4.6e4 per
+  second. New: full NV spin model with the local magnetic field.
+- `tests.py`: 15 checks instead of 11.
+- `03_langevin_fdt.py`: independent test of the Hahn-echo formula.
+- `04_observables.py`: core size and drag versus temperature.
+- `06_inference.py`: synthetic data from the full spin model; the two NV
+  lines can be used separately, which recovers the loss for strong pinning.
+- New `08_cooling_ramp.py` (direct cooling simulations), `09_screening.py`
+  (second solver with magnetic screening), `10_validity.py` (frequency, field,
+  core, drag and current corrections), `11_core_check.py` (Ginzburg-Landau
+  vortex), `12_neighbors.py` (forces between vortices).
+- `07_figures.py`: all figures redrawn at printed size with plain labels.
+- `02_tdgl_ac_loss.py`: the temporary file goes to `data/`; results unchanged.
+- New article title: "Magnetic Noise Can Reveal Which Trapped Vortices Cause
+  Loss in Superconducting Qubit Films: A Theoretical Study".
+
 ## v2.0.3 (3 October 2026)
 
 Documentation only; every number is unchanged.

@@ -1,16 +1,16 @@
 # Vortex Noise and Microwave Loss: Simulation Code
 
-[![Data DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23022201.svg)](https://doi.org/10.5281/zenodo.23022201)
+[![Data DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21498662.svg)](https://doi.org/10.5281/zenodo.21498662)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
-[![Release](https://img.shields.io/badge/release-v2.0.3-green.svg)](https://github.com/Tanvir-Mahmud-Mahim/nv-membrane-vortex-sensing/releases/latest)
+[![Release](https://img.shields.io/badge/release-v2.1.0-green.svg)](https://github.com/Tanvir-Mahmud-Mahim/nv-membrane-vortex-sensing/releases/latest)
 
-Code for the article **"Diamond Spin Sensors Measure the Microwave Loss of Each
-Trapped Vortex in Tantalum Qubit Films"**
+Code for the article **"Magnetic Noise Can Reveal Which Trapped Vortices Cause
+Loss in Superconducting Qubit Films: A Theoretical Study"**
 by Tanvir M. Mahim, M. Mosaddequr Rahman, and A.S.M. Mohsin
 (Department of Electrical and Electronic Engineering, BRAC University).
 
 - Repository: https://github.com/Tanvir-Mahmud-Mahim/nv-membrane-vortex-sensing
-- Archived data (all simulation results used in the article): https://doi.org/10.5281/zenodo.23022201
+- Archived data : https://doi.org/10.5281/zenodo.21498662 (always the latest version)
 
 Every number and figure in the article and its supplementary material is
 produced by the scripts in this repository.
@@ -43,11 +43,12 @@ the microwave current. Some trapped flux sits harmlessly in small holes
 patterned in the film; the rest sits between the holes and causes loss.
 A normal magnetic image cannot tell the two apart.
 
-This project shows that the **magnetic noise** of each vortex can. A basic law
+This project studies, with theory and simulation, how the **magnetic noise** of
+each vortex can. A basic law
 of physics (the fluctuation-dissipation theorem) says that anything that
 absorbs energy must also jiggle by itself at any temperature, by an exactly
 related amount. A lossy vortex therefore makes magnetic noise, while flux in a
-hole stays quiet. A tiny magnetic sensor in diamond (an **NV center**) placed
+hole stays much quieter. A tiny magnetic sensor in diamond (an **NV center**) placed
 about 50 nm above the film hears this noise. The code computes:
 
 - the magnetic field and noise of one vortex at the sensor,
@@ -80,10 +81,15 @@ nv-membrane-vortex-sensing/
     |-- 04_observables.py       single-vortex signals, temperature and parameter scans
     |-- 05_nv_maps.py           field and noise maps above the simulated films
     |-- 06_inference.py         test: recover vortex properties from noisy fake data
-    `-- 07_figures.py           draw every figure of the article
+    |-- 07_figures.py           draw every figure of the article (run last)
+    |-- 08_cooling_ramp.py      simulate the cooling itself, without a field pulse
+    |-- 09_screening.py         second solver that includes magnetic screening
+    |-- 10_validity.py          corrections: frequency, field, core, drag, current
+    |-- 11_core_check.py        Ginzburg-Landau vortex, to check the core model
+    `-- 12_neighbors.py         forces between vortices and their effect on the result
 ```
 
-The scripts are numbered in the order they run. Each one writes its results to
+Run the scripts in the order given in Section 5 (script 07 comes last). Each one writes its results to
 a folder called `data/`, and the figure script writes to `figures/`. These two
 folders are created automatically and are not stored on GitHub; the archived
 copy of `data/` is on Zenodo.
@@ -122,8 +128,9 @@ Every line must start with `PASS`, and the last line must read `ALL PASS`.
 
 ### Way B: redraw every figure from the archived results (about 2 minutes)
 
-1. Download `NV_vortex_noise_database_and_models_v2.zip` from
-   https://doi.org/10.5281/zenodo.23022201 and unzip it.
+1. Download all zip files of the latest version from
+   https://doi.org/10.5281/zenodo.21498662 and unzip them in the order given in
+   the `README.md` there (files of version 2.1 replace older ones).
 2. Create a folder named `data` inside this repository.
 3. Copy the **contents** of the unzipped `data_database/` and `data_models/`
    folders into `data/`.
@@ -133,15 +140,14 @@ Every line must start with `PASS`, and the last line must read `ALL PASS`.
 python scripts/07_figures.py
 ```
 
-The figures appear in `figures/` (supplementary figures in
-`figures/supplementary/`).
+The figures appear in `figures/` (files `figS...` belong to the supplementary material).
 
-### Way C: recompute everything from scratch (about 4 hours on one CPU core)
+### Way C: recompute everything from scratch (about 7 hours on one CPU core)
 
 On Linux or macOS:
 
 ```
-./run_all.sh
+bash run_all.sh
 ```
 
 On Windows, run the same commands one by one in PowerShell, in the order given
@@ -156,15 +162,19 @@ in [Section 5](#5-the-scripts-step-by-step).
 | 0 | `python tests.py` | Checks the physics formulas against known exact results | 1 min | printed on screen |
 | 1 | `python scripts/01_fieldcool_sweep.py` | Simulates 16 films cooled in a magnetic field (plain films and films with 150 nm or 200 nm holes, at 0.5 to 2.5 times the matching field, plus two protocol checks) and counts where the flux ends up | 80 min | `data/fieldcool_sweep/` |
 | 2 | `python scripts/02_tdgl_ac_loss.py CASE 1000` | Drives a film with a 5 GHz current and measures the absorbed power. Run it for each CASE: `anti15_B0`, `anti15_B8`, `anti15_B12`, `anti15_B8zfc`, `bare_B0`, `bare_B4`; then run `python scripts/02_tdgl_ac_loss.py anti15_B12 500` | 7 to 21 min per case | `data/ac_loss/` |
-| 3 | `python scripts/03_langevin_fdt.py` | Random-motion simulations that check the noise-to-loss law, the sensor relaxation formula, and the dephasing formula | 20 min | `data/langevin_checks.json` |
+| 3 | `python scripts/03_langevin_fdt.py` | Random-motion simulations that check the noise-to-loss law, the sensor relaxation formula, and the Ramsey and Hahn-echo formulas | 30 min | `data/langevin_checks.json` |
 | 4 | `python scripts/04_observables.py` | Signals of one vortex at the sensor; scans of height, penetration depth, thickness, temperature, and pinning | 1 min | `data/observables.json` |
 | 5 | `python scripts/05_nv_maps.py` | Field and noise maps above every simulated film (needs steps 1 and 4) | 1 min | `data/nv_maps.json`, `data/nv_maps_*.npz` |
 | 6 | `python scripts/06_inference.py` | Makes noisy fake measurements and checks that the vortex properties and loss can be recovered | 10 min | `data/inference.json` |
-| 7 | `python scripts/07_figures.py` | Draws all figures | 2 min | `figures/` |
+| 7 | `python scripts/08_cooling_ramp.py CASE ...` | Cools films through the critical temperature at fixed field (cases in `run_all.sh`) | 3 to 25 min per case | `data/cooling_ramp/` |
+| 8 | `python scripts/09_screening.py` | The same with a second solver, with and without magnetic screening | 70 min | `data/screening*.json` |
+| 9 | `python scripts/11_core_check.py`, then `python scripts/10_validity.py` | Core check; error from frequency, field, core, drag and current | 2 min | `data/core_check.json`, `data/validity.json` |
+| 10 | `python scripts/12_neighbors.py` | Forces between vortices in the cooled films (needs step 7) | 1 min | `data/neighbors.json` |
+| 11 | `python scripts/07_figures.py` | Draws all figures | 2 min | `figures/` |
 
 \*Times measured on a shared two-core computer; a free modern core is usually faster.
 
-Steps 1 and 2 are the slow simulations. Steps 3 to 7 are fast.
+Steps 1 and 2 are the slow simulations. Steps 7 and 8 are slow as well; the others are fast.
 All random numbers use fixed starting values (seeds), so the results repeat
 exactly on the same computer.
 
@@ -174,13 +184,15 @@ exactly on the same computer.
 
 | Figure in the article | Content | Data from | Drawn by |
 |---|---|---|---|
-| Fig. 1 | Overview (graphical abstract) | steps 1, 5 | `07_figures.py abstract` |
-| Fig. 2 | One vortex: field, noise, temperature, loss | step 4 | `07_figures.py vortex` |
-| Fig. 3 | Field and noise maps; flux count versus cooling field | steps 1, 5 | `07_figures.py maps` |
-| Fig. 4 | 5 GHz drive: holes versus interstitial vortices | step 2 | `07_figures.py tdgl` |
-| Fig. 5 | Independent random-motion checks | step 3 | `07_figures.py checks` |
-| Fig. 6 | Reading out the pinning; recovering the loss | steps 4, 6 | `07_figures.py readout` |
-| Fig. S1 to S3 | Supplementary: all simulated films, drive traces, noise spectra | steps 1 to 3 | `07_figures.py supp` |
+| Fig. 1 | Idea of the work | steps 1, 5 | `07_figures.py idea` |
+| Fig. 2 | One vortex: field, noise, height | step 4 | `07_figures.py vortex` |
+| Fig. 3 | Maps and number of vortices between holes | steps 1, 5, 7, 8 | `07_figures.py maps` |
+| Fig. 4 | Tests: 5 GHz drive, random motion, Hahn echo | steps 2, 3 | `07_figures.py tests` |
+| Fig. 5 | How far the loss reading can be trusted | steps 6, 9 | `07_figures.py trust` |
+| Fig. S1 | Core model; sensor signals versus pinning and temperature | steps 4, 9 | `07_figures.py s1` |
+| Fig. S2 | Drive voltage; current in the resonator | steps 2, 9 | `07_figures.py s2` |
+| Fig. S3 | NV lines in the vortex field | step 9 | `07_figures.py s3` |
+| Fig. S4 | Cooling with and without screening | steps 1, 7, 8 | `07_figures.py s4` |
 
 ---
 
@@ -192,7 +204,7 @@ exactly on the same computer.
 | `physics.py` | Magnetic field of a vortex in a film of finite thickness; vortex motion noise; sensor relaxation and dephasing rates; the noise-to-loss law; superconductor conductivity (Mattis-Bardeen); noise of the film itself; loss added to a resonator |
 | `tdgl_common.py` | Builds the simulated films (strips with or without a lattice of holes) and finds vortices in the results |
 | `figstyle.py` | Shared figure style |
-| `tests.py` | Eleven self-tests of `physics.py` against exact results |
+| `tests.py` | Fifteen self-tests of `physics.py` against exact results |
 
 ---
 
@@ -229,10 +241,10 @@ Each is scanned in the article to show how much it matters:
 - **`tests.py`** compares the formulas with exact results: flux quantization,
   the thin-film (Pearl) and far-field limits, analytic derivatives, the
   Johnson-noise formula for a normal metal, the Mattis-Bardeen limits, and the
-  noise-to-loss identity.
+  noise-to-loss identity, the vortex core model, and the spin model.
 - **`03_langevin_fdt.py`** checks the key relations with independent random
   simulations: absorbed power versus noise (agreement within a few percent),
-  the sensor relaxation formula, and the dephasing formula.
+  the sensor relaxation formula, and the Ramsey and Hahn-echo formulas.
 - **`06_inference.py`** checks that the vortex properties and the loss can be
   recovered from noisy fake data.
 
@@ -244,11 +256,11 @@ Each is scanned in the article to show how much it matters:
   time-dependent Ginzburg-Landau equations. Lengths are in units of the
   coherence length (49.9 nm) and time in units of 0.571 ps; the scripts convert
   everything to micrometres, seconds and watts before saving.
-- **Cooling protocol.** A clean simulated film at fixed temperature keeps flux
+- **Cooling protocol in script 01.** A clean simulated film at fixed temperature keeps flux
   out, so cooling through the critical temperature is mimicked with a short
   30 mT pulse followed by relaxation at the target field. A weaker pulse gives
-  a different count of trapped flux (this is reported in the supplementary
-  material), which is why the article recommends counting vortices in each
+  a different count of trapped flux. Scripts 08 and 09 simulate the cooling
+  itself and support the strong pulse. The count still depends on history, which is why the article recommends counting vortices in each
   real device.
 - **Measured power.** The absorbed power is the average of current times
   voltage over two full drive periods, so the stored (reactive) part cancels.
@@ -264,7 +276,8 @@ Each is scanned in the article to show how much it matters:
 
 | Version | Date | Article | Data |
 |---|---|---|---|
-| **v2.0.3** (this version) | 3 Oct 2026 | Current article title, results unchanged | https://doi.org/10.5281/zenodo.23022201 |
+| **v2.1.0** (this version) | Jan 2027 | Revised article: finite core, spin model, cooling, screening and neighbor calculations | see the latest version at https://doi.org/10.5281/zenodo.21498662 |
+| v2.0.3 | 3 Oct 2026 | Earlier article title, results unchanged | https://doi.org/10.5281/zenodo.23022201 |
 | v2.0.2 | 3 Oct 2026 | New article title; clearer figure labels, results unchanged | https://doi.org/10.5281/zenodo.23022201 |
 | v2.0.1 | 29 Sep 2026 | Clearer guide and script order, results unchanged | https://doi.org/10.5281/zenodo.23022201 |
 | v2.0.0 | 29 Sep 2026 | Same manuscript, earlier title "Listening to Vortex Noise ..." | https://doi.org/10.5281/zenodo.23022201 |
@@ -280,11 +293,12 @@ Please cite the article and the data archive. GitHub also shows a
 **"Cite this repository"** button in the right-hand column, which reads
 `CITATION.cff`.
 
-> T. M. Mahim, M. M. Rahman, and A.S.M. Mohsin, "Diamond Spin Sensors Measure
-> the Microwave Loss of Each Trapped Vortex in Tantalum Qubit Films" (2026).
+> T. M. Mahim, M. M. Rahman, and A.S.M. Mohsin, "Magnetic Noise Can
+> Reveal Which Trapped Vortices Cause Loss in Superconducting Qubit Films:
+> A Theoretical Study" (2027).
 >
 > Data: T. M. Mahim, M. M. Rahman, and A.S.M. Mohsin, Simulation database and
-> model outputs, Zenodo, version 2.0 (2026), https://doi.org/10.5281/zenodo.23022201
+> model outputs, Zenodo, https://doi.org/10.5281/zenodo.21498662
 
 ---
 

@@ -20,10 +20,11 @@ Conventions
   / (32 pi z^2) of Kolkowitz et al. (checked in tests.py).
 """
 import numpy as np
-from scipy.special import j0, j1
+from scipy.special import j0, j1, k0, k1
 from scipy.integrate import quad
+from scipy.optimize import brentq
 
-from params import PHI0, MU0, KB, HBAR, GAMMA_E
+from params import PHI0, MU0, KB, HBAR, GAMMA_E, XI_0_NM
 
 
 # ----------------------------------------------------------------------------
@@ -41,6 +42,30 @@ def vortex_kernel(k, lam, d):
     return 1.0 / (lam**2 * tau * (tau + k * coth))
 
 
+def clem_core_radius(kappa):
+    """Core radius xi_v in units of xi from the variational model of Clem,
+    J. Low Temp. Phys. 18, 427 (1975): xi_v = sqrt2 xi [1-(K0/K1)^2]^(1/2)
+    with K0, K1 at xi_v/lambda. 0.935 at kappa = 0.707, 1.41 at large kappa."""
+    f = lambda x: x * kappa - np.sqrt(2 * (1 - (k0(x) / k1(x)) ** 2))
+    return brentq(f, 1e-4, 5) * kappa
+
+
+def core_form(lam, xi=XI_0_NM * 1e-9):
+    """Form factor of a finite vortex core (Clem model); equals 1 at k = 0."""
+    xv = clem_core_radius(lam / xi) * xi
+    b = xv / lam
+
+    def f(k):
+        a = np.minimum(np.sqrt(np.asarray(k) ** 2 + lam**-2) * xv, 600.0)
+        return a * k1(a) / (b * k1(b))
+    return f
+
+
+def point(k):
+    """Form factor of a line vortex without a core (pure London model)."""
+    return np.ones_like(np.asarray(k, float))
+
+
 def _kgrid(h, rho_max):
     """Uniform k grid: k_max = 40/h (e^{-kh} < 1e-17) and >= 60 points per
     J0 oscillation period at the largest radius."""
@@ -52,13 +77,13 @@ def _kgrid(h, rho_max):
 def vortex_radial(rho, h, lam, d, form=None, chunk=400):
     """Radial functions at height h above the film surface for one flux
     quantum: returns Bz, Brho, dBz/drho, dBrho/drho (tesla, tesla/m).
-    `form(k)` is an optional in-plane form factor (e.g. a hole disk).
+    `form(k)` is an in-plane form factor: default the finite vortex core
+    (core_form), `point` for a line vortex, `disk_form(R)` for a hole.
     Intended for rho <~ 5 um (maps and line cuts)."""
     rho = np.atleast_1d(np.asarray(rho, float))
     k = _kgrid(h, rho.max())
     F = PHI0 * vortex_kernel(k, lam, d) * np.exp(-k * h)
-    if form is not None:
-        F = F * form(k)
+    F = F * (core_form(lam) if form is None else form)(k)
     w = np.full_like(k, k[1] - k[0])
     w[0] *= 0.5
     w[-1] *= 0.5
@@ -186,6 +211,48 @@ def per_vortex_inverse_Q(w_res, eta_v, kp, g, s, w_strip, Z0):
     standing-wave factor. Stored energy W = Z0 I0^2 / (8 f)."""
     pref = 2 * PHI0**2 * g**2 * s**2 / (np.pi * w_strip**2 * Z0)
     return pref * w_res * Im_alpha_harmonic(w_res, eta_v, kp)
+
+
+# ---- full NV spin: zero-field splitting + Zeeman term of the local field ----
+_S2 = 1 / np.sqrt(2)
+SPIN = np.array([_S2 * np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]]),
+                 _S2 * np.array([[0, -1j, 0], [1j, 0, -1j], [0, 1j, 0]]),
+                 np.diag([1.0, 0, -1])], complex)
+
+
+def nv_frame(theta_deg):
+    """Rows: two transverse axes and the NV axis (in the x-z plane)."""
+    t = np.deg2rad(theta_deg)
+    e3 = np.array([np.sin(t), 0, np.cos(t)])
+    e1 = np.array([np.cos(t), 0, -np.sin(t)])
+    return np.array([e1, np.cross(e3, e1), e3])
+
+
+def nv_line_rates(B, G, T, eta_v, kp, frame, f0=2.87e9, gamma=GAMMA_E):
+    """Golden-rule rates of the two NV transitions out of the |0>-like state
+    in the local field B (3, ...) for vortex gradient G (3, 2, ...).
+    Returns rates and frequencies of the lower and upper line, shape (...).
+    The m_s = 0 population then decays at 1.5*(rate_low + rate_high)."""
+    b = np.einsum("ij,j...->i...", frame, B) * gamma / (2 * np.pi)
+    g_ = np.einsum("ij,jk...->ik...", frame, G)
+    H = np.einsum("i...,iab->...ab", b, SPIN) + f0 * SPIN[2] @ SPIN[2]
+    w, V = np.linalg.eigh(H)
+    i0 = np.argmax(np.abs(V[..., 1, :]) ** 2, axis=-1)
+    take = lambda A, i: np.take_along_axis(A, i[..., None], -1)[..., 0]
+    o = np.array([[1, 2], [0, 2], [0, 1]])[i0]
+    psi0 = np.take_along_axis(V, i0[..., None, None], -1)[..., 0]
+    r, f = [], []
+    for m in (0, 1):
+        k = o[..., m]
+        psi = np.take_along_axis(V, k[..., None, None], -1)[..., 0]
+        fm = np.abs(take(w, k) - take(w, i0))
+        el = np.einsum("...a,iab,...b->i...", psi0.conj(), SPIN, psi)
+        M2 = sum(np.abs(np.einsum("i...,i...->...", g_[:, j], el)) ** 2 for j in (0, 1))
+        r.append(gamma**2 / 2 * Sx_harmonic(2 * np.pi * fm, T, eta_v, kp) * M2)
+        f.append(fm)
+    lo = f[0] <= f[1]
+    return (np.where(lo, r[0], r[1]), np.where(lo, r[1], r[0]),
+            np.where(lo, f[0], f[1]), np.where(lo, f[1], f[0]))
 
 
 # ----------------------------------------------------------------------------

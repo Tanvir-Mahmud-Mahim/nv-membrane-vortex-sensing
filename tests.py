@@ -15,7 +15,7 @@ def check(name, a, b, rtol):
 lam, d, h = 50e-9, 150e-9, 50e-9
 # 1. flux quantisation through the plane at height h
 rho = np.linspace(0, 4e-6, 8001)
-Bz, Br, dBz, dBr = ph.vortex_radial(rho, h, lam, d)
+Bz, Br, dBz, dBr = ph.vortex_radial(rho, h, lam, d, form=ph.point)
 flux = np.trapezoid(2*np.pi*rho*Bz, rho)
 Rm, hp = rho[-1], h + lam
 tail = PHI0*hp/np.sqrt(Rm**2+hp**2)   # monopole flux outside R
@@ -65,4 +65,14 @@ check("FDT: w^2F^2S/(8kT) = (w/2)F^2 Im a", P1[3], P2[3], 1e-12)
 wn = 2*np.pi*2.87e9
 e2, k2 = ph.invert_two_clock(ph.Sx_harmonic(wn,2,eta,kp), ph.Sx_harmonic(0,2,eta,kp), wn, 2)
 check("two-clock inversion eta", e2, eta, 1e-9); check("two-clock inversion kp", k2, kp, 1e-9)
+# 10. finite core: Clem limits, and flux still quantised
+check("Clem core radius at kappa = 0.707 (0.935 xi)", ph.clem_core_radius(0.70711), 0.935, 2e-3)
+check("Clem core radius at large kappa (sqrt2 xi)", ph.clem_core_radius(1e3), 2**.5, 1e-3)
+bz = ph.vortex_radial(rho, h, lam, d)[0]
+check("flux with finite core = Phi0", np.trapezoid(2*np.pi*rho*bz, rho)+tail, PHI0, 3e-3)
+# 11. full spin model reduces to Eq. (4) without static field
+n = ph.nv_axis(54.7356); _, G = ph.field_and_gradient_maps(np.array([[6e-8]]), np.array([[3e-8]]), h, lam, d)
+r1, r2, *_ = ph.nv_line_rates(np.array([0, 0, 1e-9])[:, None, None]*1e0, G, 2.0, eta, kp, ph.nv_frame(54.7356))
+check("spin model at zero field vs Eq. (4)", 1.5*(r1+r2)[0, 0],
+      3*GAMMA_E**2/4*ph.Sx_harmonic(wn, 2.0, eta, kp)*ph.geometric_factors(G, n)[0][0, 0], 1e-3)
 print("ALL PASS" if ok else "SOME CHECKS FAILED")
