@@ -2,10 +2,17 @@
 
 All notable changes to this code are listed here, newest first.
 
-## Documentation update (January 2027)
+## v2.2.0 (1 January 2027)
 
-- New article title: "Predicting Vortex Loss in Superconducting Films from Magnetic Noise"
-  (README.md and CITATION.cff). Code and numbers are unchanged from v2.1.0.
+The loss is now recovered without spin-echo data.
+
+- `06_inference.py`: the fit uses the field image and the relaxation rates
+  only. In some superconductors the echo decay comes mostly from vortices
+  hopping between pinning sites (arXiv:2612.42343), which the echo formula
+  does not describe. New runs show that the result is as good without the
+  echo, and how large the error can be if the echo is misread.
+- `data/inference.json` and Fig. 5(b) changed. All other numbers are the same.
+- New article title: "Predicting Vortex Loss in Superconducting Films from Magnetic Noise".
 
 ## v2.1.0 (1 January 2027)
 

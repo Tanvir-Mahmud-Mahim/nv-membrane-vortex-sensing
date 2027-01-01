@@ -2,7 +2,7 @@
 
 [![Data DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21498662.svg)](https://doi.org/10.5281/zenodo.21498662)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
-[![Release](https://img.shields.io/badge/release-v2.1.0-green.svg)](https://github.com/Tanvir-Mahmud-Mahim/nv-membrane-vortex-sensing/releases/latest)
+[![Release](https://img.shields.io/badge/release-v2.2.0-green.svg)](https://github.com/Tanvir-Mahmud-Mahim/nv-membrane-vortex-sensing/releases/latest)
 
 Code for the article **"Predicting Vortex Loss in Superconducting Films from Magnetic Noise"**
 by Tanvir M. Mahim, M. Mosaddequr Rahman, and A.S.M. Mohsin
@@ -129,7 +129,7 @@ Every line must start with `PASS`, and the last line must read `ALL PASS`.
 
 1. Download all zip files of the latest version from
    https://doi.org/10.5281/zenodo.21498662 and unzip them in the order given in
-   the `README.md` there (files of version 2.1 replace older ones).
+   the `README.md` there (newer files replace older ones).
 2. Create a folder named `data` inside this repository.
 3. Copy the **contents** of the unzipped `data_database/` and `data_models/`
    folders into `data/`.
@@ -164,7 +164,7 @@ in [Section 5](#5-the-scripts-step-by-step).
 | 3 | `python scripts/03_langevin_fdt.py` | Random-motion simulations that check the noise-to-loss law, the sensor relaxation formula, and the Ramsey and Hahn-echo formulas | 30 min | `data/langevin_checks.json` |
 | 4 | `python scripts/04_observables.py` | Signals of one vortex at the sensor; scans of height, penetration depth, thickness, temperature, and pinning | 1 min | `data/observables.json` |
 | 5 | `python scripts/05_nv_maps.py` | Field and noise maps above every simulated film (needs steps 1 and 4) | 1 min | `data/nv_maps.json`, `data/nv_maps_*.npz` |
-| 6 | `python scripts/06_inference.py` | Makes noisy fake measurements and checks that the vortex properties and loss can be recovered | 10 min | `data/inference.json` |
+| 6 | `python scripts/06_inference.py` | Makes noisy fake measurements and checks that the vortex properties and loss can be recovered | 20 min | `data/inference.json` |
 | 7 | `python scripts/08_cooling_ramp.py CASE ...` | Cools films through the critical temperature at fixed field (cases in `run_all.sh`) | 3 to 25 min per case | `data/cooling_ramp/` |
 | 8 | `python scripts/09_screening.py` | The same with a second solver, with and without magnetic screening | 70 min | `data/screening*.json` |
 | 9 | `python scripts/11_core_check.py`, then `python scripts/10_validity.py` | Core check; error from frequency, field, core, drag and current | 2 min | `data/core_check.json`, `data/validity.json` |
@@ -275,7 +275,8 @@ Each is scanned in the article to show how much it matters:
 
 | Version | Date | Article | Data |
 |---|---|---|---|
-| **v2.1.0** (this version) | Jan 2027 | Revised article: finite core, spin model, cooling, screening and neighbor calculations | see the latest version at https://doi.org/10.5281/zenodo.21498662 |
+| **v2.2.0** (this version) | Jan 2027 | Loss recovered without spin-echo data; new article title | see the latest version at https://doi.org/10.5281/zenodo.21498662 |
+| v2.1.0 | Jan 2027 | Revised article: finite core, spin model, cooling, screening and neighbor calculations | https://doi.org/10.5281/zenodo.25874088 |
 | v2.0.3 | 3 Oct 2026 | Earlier article title, results unchanged | https://doi.org/10.5281/zenodo.23022201 |
 | v2.0.2 | 3 Oct 2026 | New article title; clearer figure labels, results unchanged | https://doi.org/10.5281/zenodo.23022201 |
 | v2.0.1 | 29 Sep 2026 | Clearer guide and script order, results unchanged | https://doi.org/10.5281/zenodo.23022201 |
